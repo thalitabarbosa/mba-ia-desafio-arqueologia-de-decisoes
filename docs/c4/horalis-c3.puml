@@ -1,0 +1,59 @@
+@startuml horalis-c3
+!include <C4/C4_Component>
+
+title Horalis - C4 nível 3 (componentes da aplicação Laravel) - estado atual
+
+Container(nginx, "Servidor web", "nginx", "Entrada HTTP.")
+System_Ext(app, "App do paciente", "Cliente da API /api/v1.")
+ContainerDb(db, "Banco de dados", "PostgreSQL", "Schema único com tenant_id.")
+ContainerDb(redis, "Redis", "Redis", "Filas, sessões, cache.")
+ContainerDb(s3, "Armazenamento de anexos", "Amazon S3", "Bucket privado.")
+System_Ext(whatsapp, "WhatsApp Cloud API", "Meta")
+System_Ext(twilio, "Twilio", "SMS")
+
+Container_Boundary(laravel, "Aplicação Laravel (app, scheduler e worker usam o mesmo código)") {
+    Component(painel, "Controllers do painel", "Laravel controllers + Blade", "Agenda, agendamentos, pacientes, profissionais, anexos, lista de espera e login (routes/web.php).")
+    Component(api, "Controllers da API v1", "Laravel controllers + JSON resources", "Token do paciente, horários livres, criar/reagendar, listar e cancelar (routes/api.php).")
+    Component(auth, "Autenticação", "Sessão Laravel + Sanctum", "Login da equipe por sessão; tokens opacos por dispositivo para o paciente.")
+    Component(tenancy, "Tenancy", "IdentificarTenant, TenantContext, TenantScope, BelongsToTenant", "Identifica a clínica pelo usuário ou dono do token e filtra as consultas por tenant_id.")
+    Component(disponibilidade, "Disponibilidade da agenda", "App\\Agenda\\Disponibilidade", "Horários livres, conflitos, bloqueios e feriados.")
+    Component(models, "Models de domínio", "Eloquent", "Tenant, User, Profissional, Servico, Disponibilidade, Bloqueio, Paciente, Agendamento, Anexo, ListaEspera.")
+    Component(cripto, "Criptografia de campos", "Cast encrypted + HashCpf (HMAC-SHA256)", "CPF e notas clínicas cifrados; cpf_hash para busca.")
+    Component(anexos, "Armazenamento de anexos", "App\\Anexos\\ArmazenamentoAnexos", "Upload no S3 e URL pré-assinada de 10 minutos.")
+    Component(eventos, "Eventos de status", "AgendamentoStatusAlterado + listeners", "Registra mudança de status no log e marca a lista de espera no cancelamento.")
+    Component(enfileirar, "Enfileirador de lembretes", "Comando lembretes:enfileirar", "Executado pelo scheduler: seleciona agendamentos das próximas 24h no fuso de cada clínica e despacha jobs.")
+    Component(job, "Job de lembrete", "EnviarLembreteAgendamento (fila notificacoes)", "Executado pelo worker: monta a mensagem e chama o canal.")
+    Component(canais, "Canais de lembrete", "CanalLembrete, FabricaDeCanais, CanalComFallback, WhatsAppCloud, SmsTwilio, LogCanal", "Tenta WhatsApp (com aceite) e cai para SMS.")
+    Component(relatorios, "Comandos de operação", "relatorios:faltas, pacientes:criptografar", "Relatório de faltas e conversão de dados para criptografia.")
+}
+
+Rel(nginx, painel, "Requisições do painel", "FastCGI")
+Rel(nginx, api, "Requisições /api/v1", "FastCGI")
+Rel(app, nginx, "Chama a API", "HTTPS/JSON")
+Rel(painel, auth, "Exige login da equipe")
+Rel(api, auth, "Valida Bearer token")
+Rel(auth, redis, "Sessões", "RESP")
+Rel(painel, tenancy, "Define clínica da requisição")
+Rel(api, tenancy, "Define clínica pelo dono do token")
+Rel(painel, disponibilidade, "Calcula horários e conflitos")
+Rel(api, disponibilidade, "Calcula horários e conflitos")
+Rel(painel, anexos, "Envia e abre anexos")
+Rel(painel, models, "Lê e grava")
+Rel(api, models, "Lê e grava")
+Rel(disponibilidade, models, "Consulta agenda")
+Rel(tenancy, models, "Aplica escopo global por tenant_id")
+Rel(models, cripto, "Cifra e decifra CPF e notas")
+Rel(models, eventos, "Dispara ao alterar status")
+Rel(models, db, "SQL", "pdo_pgsql")
+Rel(anexos, s3, "put / temporaryUrl", "HTTPS, S3 API")
+Rel(enfileirar, models, "Busca agendamentos a lembrar")
+Rel(enfileirar, redis, "Lock por agendamento e dispatch", "RESP")
+Rel(job, redis, "Consumido da fila", "RESP")
+Rel(job, models, "Carrega agendamento e marca envio")
+Rel(job, canais, "Envia mensagem")
+Rel(canais, whatsapp, "Template de lembrete", "HTTPS")
+Rel(canais, twilio, "SMS", "HTTPS")
+Rel(relatorios, models, "Lê e converte dados")
+
+SHOW_LEGEND()
+@enduml

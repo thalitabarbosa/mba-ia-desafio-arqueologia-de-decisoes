@@ -1,0 +1,32 @@
+@startuml horalis-c1
+!include <C4/C4_Context>
+
+title Horalis - C4 nível 1 (contexto) - estado atual
+
+Person(recepcao, "Recepção da clínica", "Gerencia agenda, pacientes, agendamentos, anexos e lista de espera pelo painel web.")
+Person(profissional, "Profissional de saúde", "Consulta a agenda e registra o atendimento pelo painel web.")
+Person(admin, "Administrador da clínica", "Usuário do painel com papel admin.")
+Person(paciente, "Paciente", "Marca, reagenda e cancela consultas pelo app; recebe lembretes.")
+
+System(horalis, "Horalis", "SaaS de agendamento multi-clínica: painel web, API do app do paciente e lembretes automáticos de consulta.")
+
+System_Ext(app, "App do paciente", "Aplicativo mobile (fora deste repositório), cliente da API /api/v1.")
+System_Ext(whatsapp, "WhatsApp Cloud API (Meta)", "Envio do lembrete por template, canal principal.")
+System_Ext(twilio, "Twilio", "Envio do lembrete por SMS, canal de fallback.")
+System_Ext(aws, "AWS", "Infraestrutura gerenciada: RDS PostgreSQL, ElastiCache Redis, S3 e balanceador de carga.")
+System_Ext(sentry, "Sentry", "Rastreamento de erros da aplicação.")
+
+Rel(recepcao, horalis, "Usa o painel", "HTTPS")
+Rel(profissional, horalis, "Usa o painel", "HTTPS")
+Rel(admin, horalis, "Usa o painel", "HTTPS")
+Rel(paciente, app, "Usa")
+Rel(app, horalis, "Consulta horários e gerencia agendamentos", "HTTPS/JSON")
+Rel(horalis, whatsapp, "Envia lembretes", "HTTPS")
+Rel(horalis, twilio, "Envia lembretes por SMS", "HTTPS")
+Rel(whatsapp, paciente, "Entrega lembrete")
+Rel(twilio, paciente, "Entrega SMS")
+Rel(horalis, aws, "Roda sobre e guarda dados em")
+Rel(horalis, sentry, "Reporta erros", "HTTPS")
+
+SHOW_LEGEND()
+@enduml
